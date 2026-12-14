@@ -1,12 +1,15 @@
 package lab3.pattern.decorator;
+
 import lab3.dto.PersonInfo;
+
 import java.util.List;
+import java.util.Objects;
 
 public abstract class ReportDecorator implements Report {
     protected final Report wrappee;
 
-    public ReportDecorator(Report wrappee) {
-        this.wrappee = wrappee;
+    protected ReportDecorator(Report wrappee) {
+        this.wrappee = Objects.requireNonNull(wrappee, "Обгорнутий звіт (wrappee) не може бути null");
     }
 
     @Override
