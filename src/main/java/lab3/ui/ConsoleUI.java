@@ -100,16 +100,16 @@ public class ConsoleUI {
                     default -> System.out.println("Невірний вибір.");
                 }
             } catch (NumberFormatException e) {
-                System.out.println("❌ Помилка: Введено текст замість числа!");
+                System.out.println(" Помилка: Введено текст замість числа!");
             } catch (EntityNotFoundException e) {
-                System.out.printf("❌ Помилка бази: %s (Введений ID: %s)%n", e.getMessage(), e.getEntityId());
+                System.out.printf(" Помилка бази: %s (Введений ID: %s)%n", e.getMessage(), e.getEntityId());
             } catch (CourseCapacityExceededException e) {
-                System.out.printf("❌ Помилка лімітів: %s (Студент: %s)%n", e.getMessage(), e.getStudentId());
+                System.out.printf(" Помилка лімітів: %s (Студент: %s)%n", e.getMessage(), e.getStudentId());
             } catch (IllegalArgumentException e) {
-                System.out.println("❌ Помилка валідації: " + e.getMessage());
+                System.out.println(" Помилка валідації: " + e.getMessage());
             } catch (Exception e) {
                 logger.error("Системна помилка в меню", e);
-                System.out.println("❌ Системна помилка: " + e.getMessage());
+                System.out.println(" Системна помилка: " + e.getMessage());
             }
 
             if (running) {
@@ -184,11 +184,13 @@ public class ConsoleUI {
         String name = readLine("ПІБ: ");
         Faculty faculty = readFaculty();
         universityService.addStudent(id, name, faculty);
+        System.out.println("Студента успішно додано.");
     }
 
     private void deleteStudentUi() {
         String studentId = readLine("Введіть ID: ");
         universityService.removeStudent(studentId);
+        System.out.println("Студента з ID " + studentId + " видалено.");
     }
 
     private void addCourseUi() {
@@ -196,13 +198,16 @@ public class ConsoleUI {
         String title = readLine("Назва: ");
         String tName = readLine("Викладач: ");
         String dep = readLine("Кафедра: ");
-        universityService.addCourse(cId, title, tName, dep, CourseFormat.ONLINE);
+        CourseFormat format = readCourseFormat();
+        universityService.addCourse(cId, title, tName, dep, format);
+        System.out.println("Курс \"" + title + "\" успішно додано.");
     }
 
     private void enrollStudentUi() throws CourseCapacityExceededException {
         String sId = readLine("ID студента: ");
         String cId = readLine("ID курсу: ");
         universityService.enrollStudent(sId, cId);
+        System.out.println("Студента (ID: " + sId + ") успішно записано на курс (ID: " + cId + ").");
     }
 
     private void gradeStudentUi() {
@@ -210,8 +215,8 @@ public class ConsoleUI {
         String cId = readLine("ID курсу: ");
         int grade = Integer.parseInt(readLine("Оцінка: "));
         universityService.gradeStudent(sId, cId, grade);
+        System.out.println("Оцінку " + grade + " успішно виставлено.");
     }
-
     private void showRecordBookUi() {
         String sId = readLine("ID студента: ");
         Student student = universityService.findStudentById(sId);
@@ -235,25 +240,35 @@ public class ConsoleUI {
     }
 
     private void importCsvUi() {
+        System.out.println("Формат CSV: ID;ПІБ;Факультет(ФІТІС/ФЕУ/ФГТ);Email;Телефон");
+        System.out.println("Приклад: WEB-25;Омельян Діана;ФІТІС;omeliandiana@gmail.com;+380956876358");
         String csvLine = readLine("> CSV: ");
+        if (csvLine.isBlank()) {
+            System.out.println("Імпорт скасовано: рядок CSV порожній.");
+            return;
+        }
         fileService.importStudentFromCsvLine(csvLine);
+        System.out.println("Студента успішно імпортовано з CSV.");
     }
 
     private void testTextAndBinaryIO() {
         fileService.exportDataToText(TEXT_EXPORT_FILE);
         fileService.exportDataToBinary(BINARY_EXPORT_FILE);
+        System.out.println("Дані експортовано у файли: " + TEXT_EXPORT_FILE + " та " + BINARY_EXPORT_FILE);
     }
 
     private void createZipBackupUi() {
         fileService.createZipBackup(BINARY_EXPORT_FILE, ZIP_BACKUP_FILE);
+        System.out.println("Резервну копію успішно створено: " + ZIP_BACKUP_FILE);
     }
 
     private void restoreZipBackupUi() {
         String pin = readPin();
         if (BACKUP_PIN.equals(pin)) {
             fileService.extractAndImportZipBackup(ZIP_BACKUP_FILE, RESTORED_BINARY_FILE);
+            System.out.println("Відновлення з архіву " + ZIP_BACKUP_FILE + " виконано.");
         } else {
-            System.out.println("❌ Невірний PIN.");
+            System.out.println(" Невірний PIN.");
         }
     }
 
@@ -340,7 +355,7 @@ public class ConsoleUI {
 
     private void demoStructuralPatternsUi() {
         UniversityApiFacade api = new UniversityApiFacade(universityService, fileService, reportService);
-        api.registerNewStudent("DO-25", "Андрієнко Богдан", "IT");
+        api.registerNewStudent("11", "Андрієнко Богдан", "ФІТІС");
         System.out.println(api.getFullyDecoratedReport());
     }
 
@@ -376,6 +391,15 @@ public class ConsoleUI {
             case "2" -> Faculty.ECONOMICS;
             case "3" -> Faculty.HUMANITARIAN;
             default -> Faculty.IT;
+        };
+    }
+
+    private CourseFormat readCourseFormat() {
+        String choice = readLine("Формат навчання (1-Очне, 2-Дистанційне, 3-Гібридне): ");
+        return switch (choice) {
+            case "1" -> CourseFormat.OFFLINE;
+            case "3" -> CourseFormat.HYBRID;
+            default -> CourseFormat.ONLINE;
         };
     }
 
