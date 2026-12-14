@@ -7,11 +7,22 @@ public class Teacher extends Person {
 
     public Teacher(String id, String name, String department) {
         super(id, name);
+        if (department == null || department.isBlank()) {
+            throw new IllegalArgumentException("Назва кафедри не може бути порожньою");
+        }
         this.department = department;
     }
 
-    public String getDepartment() { return department; }
-    public void setDepartment(String department) { this.department = department; }
+    public String getDepartment() {
+        return department;
+    }
+
+    public void setDepartment(String department) {
+        if (department == null || department.isBlank()) {
+            throw new IllegalArgumentException("Назва кафедри не може бути порожньою");
+        }
+        this.department = department;
+    }
 
     @Override
     public String getRole() {
