@@ -2,6 +2,7 @@ package lab3.ui;
 
 import lab3.exception.CourseCapacityExceededException;
 import lab3.exception.EntityNotFoundException;
+import lab3.functional.StudentFilter;
 import lab3.model.Course;
 import lab3.model.CourseFormat;
 import lab3.model.Faculty;
@@ -12,15 +13,28 @@ import lab3.service.FileExportService;
 import lab3.service.LoggerService;
 import lab3.service.ReportService;
 import lab3.service.UniversityService;
-import lab3.functional.StudentFilter;
 
 import java.io.Console;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedList;
 import java.util.List;
+import java.util.ListIterator;
+import java.util.Objects;
 import java.util.Scanner;
 
 public class ConsoleUI {
+    private static final int COURSES_PAGE_SIZE = 2;
+    private static final int STRING_BENCHMARK_ITERATIONS = 100_000;
+    private static final int COLLECTIONS_BENCHMARK_COUNT = 50_000;
+    private static final double EXCELLENT_GRADE_THRESHOLD = 90.0;
+    private static final String BACKUP_PIN = "1234";
+    private static final String REPORT_FILE = "report.txt";
+    private static final String TEXT_EXPORT_FILE = "text_data.txt";
+    private static final String BINARY_EXPORT_FILE = "binary_data.dat";
+    private static final String ZIP_BACKUP_FILE = "backup.zip";
+    private static final String RESTORED_BINARY_FILE = "restored_data.dat";
 
     private final UniversityService universityService;
     private final FileExportService fileService;
@@ -31,11 +45,11 @@ public class ConsoleUI {
     public ConsoleUI(UniversityService universityService,
                      FileExportService fileService,
                      ReportService reportService) {
-        this.universityService = universityService;
-        this.fileService = fileService;
-        this.reportService = reportService;
+        this.universityService = Objects.requireNonNull(universityService, "UniversityService не може бути null");
+        this.fileService = Objects.requireNonNull(fileService, "FileExportService не може бути null");
+        this.reportService = Objects.requireNonNull(reportService, "ReportService не може бути null");
         this.logger = LoggerService.getInstance();
-        this.scanner = new Scanner(System.in);
+        this.scanner = new Scanner(System.in, StandardCharsets.UTF_8);
     }
 
     public void start() {
@@ -44,7 +58,12 @@ public class ConsoleUI {
 
         while (running) {
             printMenu();
-            String choice = scanner.nextLine();
+            if (!scanner.hasNextLine()) {
+                logger.info("Потік вводу завершено. Зупинка системи.");
+                break;
+            }
+
+            String choice = scanner.nextLine().trim();
             logger.info("Користувач обрав пункт меню: " + choice);
 
             try {
@@ -83,22 +102,27 @@ public class ConsoleUI {
             } catch (NumberFormatException e) {
                 System.out.println("❌ Помилка: Введено текст замість числа!");
             } catch (EntityNotFoundException e) {
-                System.out.printf("❌ Помилка бази: %s (Введений ID: %s)\n", e.getMessage(), e.getEntityId());
+                System.out.printf("❌ Помилка бази: %s (Введений ID: %s)%n", e.getMessage(), e.getEntityId());
             } catch (CourseCapacityExceededException e) {
-                System.out.printf("❌ Помилка лімітів: %s (Студент: %s)\n", e.getMessage(), e.getStudentId());
+                System.out.printf("❌ Помилка лімітів: %s (Студент: %s)%n", e.getMessage(), e.getStudentId());
             } catch (IllegalArgumentException e) {
                 System.out.println("❌ Помилка валідації: " + e.getMessage());
             } catch (Exception e) {
+                logger.error("Системна помилка в меню", e);
                 System.out.println("❌ Системна помилка: " + e.getMessage());
             }
 
-            if (running) waitForEnter();
+            if (running) {
+                waitForEnter();
+            }
         }
     }
 
     private void waitForEnter() {
         System.out.print("\n[Натисніть Enter, щоб повернутися до меню...]");
-        scanner.nextLine();
+        if (scanner.hasNextLine()) {
+            scanner.nextLine();
+        }
     }
 
     private void printMenu() {
@@ -131,121 +155,182 @@ public class ConsoleUI {
         System.out.print("Оберіть дію: ");
     }
 
-
     private void displayCoursesPaginated() {
         List<Course> courses = universityService.getDataRepository().getData().getCourses();
-        if (courses.isEmpty()) { System.out.println("Список порожній."); return; }
-        int pageSize = 2, totalPages = (int) Math.ceil((double) courses.size() / pageSize);
+        if (courses.isEmpty()) {
+            System.out.println("Список порожній.");
+            return;
+        }
+
+        int totalPages = (int) Math.ceil((double) courses.size() / COURSES_PAGE_SIZE);
         for (int page = 1; page <= totalPages; page++) {
             System.out.println("\n--- Курси: Сторінка " + page + " з " + totalPages + " ---");
-            for (int i = (page - 1) * pageSize; i < Math.min(page * pageSize, courses.size()); i++) {
-                System.out.println(courses.get(i).toString());
+            int startIndex = (page - 1) * COURSES_PAGE_SIZE;
+            int endIndex = Math.min(page * COURSES_PAGE_SIZE, courses.size());
+            for (int i = startIndex; i < endIndex; i++) {
+                System.out.println(courses.get(i));
             }
             if (page < totalPages) {
                 System.out.print("Натисніть Enter для наступної сторінки (або 'q' для виходу): ");
-                if (scanner.nextLine().equalsIgnoreCase("q")) break;
+                if (!scanner.hasNextLine() || scanner.nextLine().trim().equalsIgnoreCase("q")) {
+                    break;
+                }
             }
         }
     }
 
     private void addStudentUi() {
-        System.out.print("ID студента: "); String id = scanner.nextLine();
-        System.out.print("ПІБ: "); String name = scanner.nextLine();
-        System.out.print("Факультет (1-ФІТІС, 2-ФЕУ, 3-ФГТ): ");
-        Faculty faculty = switch (scanner.nextLine()) { case "2" -> Faculty.ECONOMICS; case "3" -> Faculty.HUMANITARIAN; default -> Faculty.IT; };
+        String id = readLine("ID студента: ");
+        String name = readLine("ПІБ: ");
+        Faculty faculty = readFaculty();
         universityService.addStudent(id, name, faculty);
     }
 
     private void deleteStudentUi() {
-        System.out.print("Введіть ID: "); universityService.removeStudent(scanner.nextLine());
+        String studentId = readLine("Введіть ID: ");
+        universityService.removeStudent(studentId);
     }
 
     private void addCourseUi() {
-        System.out.print("ID курсу: "); String cId = scanner.nextLine();
-        System.out.print("Назва: "); String title = scanner.nextLine();
-        System.out.print("Викладач: "); String tName = scanner.nextLine();
-        System.out.print("Кафедра: "); String dep = scanner.nextLine();
+        String cId = readLine("ID курсу: ");
+        String title = readLine("Назва: ");
+        String tName = readLine("Викладач: ");
+        String dep = readLine("Кафедра: ");
         universityService.addCourse(cId, title, tName, dep, CourseFormat.ONLINE);
     }
 
     private void enrollStudentUi() throws CourseCapacityExceededException {
-        System.out.print("ID студента: "); String sId = scanner.nextLine();
-        System.out.print("ID курсу: "); String cId = scanner.nextLine();
+        String sId = readLine("ID студента: ");
+        String cId = readLine("ID курсу: ");
         universityService.enrollStudent(sId, cId);
     }
 
     private void gradeStudentUi() {
-        System.out.print("ID студента: "); String sId = scanner.nextLine();
-        System.out.print("ID курсу: "); String cId = scanner.nextLine();
-        System.out.print("Оцінка: "); int grade = Integer.parseInt(scanner.nextLine());
+        String sId = readLine("ID студента: ");
+        String cId = readLine("ID курсу: ");
+        int grade = Integer.parseInt(readLine("Оцінка: "));
         universityService.gradeStudent(sId, cId, grade);
     }
 
     private void showRecordBookUi() {
-        System.out.print("ID студента: "); String sId = scanner.nextLine();
+        String sId = readLine("ID студента: ");
         Student student = universityService.findStudentById(sId);
         System.out.println("\n ЗАЛІКОВА КНИЖКА: " + student.getName());
-        student.getGrades().forEach((k, v) -> System.out.println("- " + universityService.findCourseById(k).getTitle() + ": " + v));
+        if (student.getGrades().isEmpty()) {
+            System.out.println("Оцінок поки немає.");
+            return;
+        }
+        student.getGrades().forEach((courseId, grade) ->
+                System.out.println("- " + universityService.findCourseById(courseId).getTitle() + ": " + grade)
+        );
     }
 
-    private void generateReportUi() { reportService.generateUniversityReport().forEach(r -> System.out.println(r.name() + " | " + r.role())); }
-    private void exportReportUi() { reportService.exportFormattedReport("report.txt"); }
-    private void importCsvUi() { System.out.print("> CSV: "); fileService.importStudentFromCsvLine(scanner.nextLine()); }
-    private void testTextAndBinaryIO() { fileService.exportDataToText("text_data.txt"); fileService.exportDataToBinary("binary_data.dat"); }
-    private void createZipBackupUi() { fileService.createZipBackup("binary_data.dat", "backup.zip"); }
+    private void generateReportUi() {
+        reportService.generateUniversityReport()
+                .forEach(r -> System.out.println(r.name() + " | " + r.role()));
+    }
+
+    private void exportReportUi() {
+        reportService.exportFormattedReport(REPORT_FILE);
+    }
+
+    private void importCsvUi() {
+        String csvLine = readLine("> CSV: ");
+        fileService.importStudentFromCsvLine(csvLine);
+    }
+
+    private void testTextAndBinaryIO() {
+        fileService.exportDataToText(TEXT_EXPORT_FILE);
+        fileService.exportDataToBinary(BINARY_EXPORT_FILE);
+    }
+
+    private void createZipBackupUi() {
+        fileService.createZipBackup(BINARY_EXPORT_FILE, ZIP_BACKUP_FILE);
+    }
 
     private void restoreZipBackupUi() {
-        Console console = System.console();
-        String pin = (console != null) ? new String(console.readPassword("🔒 PIN (1234): ")) : scanner.nextLine();
-        if ("1234".equals(pin)) { fileService.extractAndImportZipBackup("backup.zip", "restored_data.dat"); }
-        else { System.out.println("❌ Невірний PIN."); }
+        String pin = readPin();
+        if (BACKUP_PIN.equals(pin)) {
+            fileService.extractAndImportZipBackup(ZIP_BACKUP_FILE, RESTORED_BINARY_FILE);
+        } else {
+            System.out.println("❌ Невірний PIN.");
+        }
     }
 
-    private void cleanLogsUi() { logger.cleanOldLogs(); }
+    private void cleanLogsUi() {
+        logger.cleanOldLogs();
+    }
 
     private void demoCopyingUi() {
         Student original = new Student("S-999", "Іван", Faculty.IT);
-        original.enrollCourse("JAVA"); original.setGrade("JAVA", 90);
-        Student shallow = original.shallowCopy(); Student deep = original.deepCopy();
-        shallow.setGrade("JAVA", 60); deep.setGrade("JAVA", 100);
+        original.enrollCourse("JAVA");
+        original.setGrade("JAVA", 90);
+
+        Student shallow = original.shallowCopy();
+        Student deep = original.deepCopy();
+
+        shallow.setGrade("JAVA", 60);
+        deep.setGrade("JAVA", 100);
+
         System.out.println("Оригінал після змін: " + original.getGrades());
         System.out.println("Поверхнева: " + shallow.getGrades());
         System.out.println("Глибока: " + deep.getGrades());
     }
 
     private void findTopStudentUi() {
-        System.out.print("Факультет (1-ФІТІС, 2-ФЕУ, 3-ФГТ): ");
-        Faculty faculty = switch (scanner.nextLine()) { case "2" -> Faculty.ECONOMICS; case "3" -> Faculty.HUMANITARIAN; default -> Faculty.IT; };
+        Faculty faculty = readFaculty();
         universityService.findTopStudentByFaculty(faculty).ifPresentOrElse(
-                student -> System.out.println("Найкращий: " + student.getName()), () -> System.out.println("Немає студентів.")
+                student -> System.out.println("Найкращий: " + student.getName()),
+                () -> System.out.println("Немає студентів.")
         );
     }
 
-    private void printWildcardSummaryUi() { reportService.printPersonsSummary(universityService.getStudentRepo().findAll()); }
+    private void printWildcardSummaryUi() {
+        reportService.printPersonsSummary(universityService.getStudentRepo().findAll());
+    }
 
     private void runBenchmarkUi() {
-        int iterations = 100000;
-        long start1 = System.currentTimeMillis();
-        String s = ""; for (int i = 0; i < iterations; i++) s += "A";
-        long end1 = System.currentTimeMillis();
-        long start2 = System.currentTimeMillis();
-        StringBuilder sb = new StringBuilder(); for (int i = 0; i < iterations; i++) sb.append("A");
-        long end2 = System.currentTimeMillis();
-        System.out.println("String (+): " + (end1 - start1) + " мс, StringBuilder: " + (end2 - start2) + " мс");
+        long start1 = System.nanoTime();
+        String s = "";
+        for (int i = 0; i < STRING_BENCHMARK_ITERATIONS; i++) {
+            s += "A";
+        }
+        long duration1Ms = (System.nanoTime() - start1) / 1_000_000L;
+
+        long start2 = System.nanoTime();
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < STRING_BENCHMARK_ITERATIONS; i++) {
+            sb.append("A");
+        }
+        long duration2Ms = (System.nanoTime() - start2) / 1_000_000L;
+
+        System.out.printf("String (+): %d мс (довжина: %d), StringBuilder: %d мс (довжина: %d)%n",
+                duration1Ms, s.length(), duration2Ms, sb.length());
     }
 
     private void runCollectionsBenchmarkUi() {
-        int count = 50000;
-        List<Integer> al = new ArrayList<>(); List<Integer> ll = new LinkedList<>();
-        for (int i = 0; i < count; i++) { al.add(i); ll.add(i); }
-        long start1 = System.currentTimeMillis();
-        for (int i = 0; i < count/10; i++) al.add(count / 2, -1);
-        long end1 = System.currentTimeMillis();
-        long start2 = System.currentTimeMillis();
-        java.util.ListIterator<Integer> it = ll.listIterator(count / 2);
-        for (int i = 0; i < count/10; i++) it.add(-1);
-        long end2 = System.currentTimeMillis();
-        System.out.println("ArrayList: " + (end1 - start1) + " мс, LinkedList: " + (end2 - start2) + " мс");
+        int insertions = COLLECTIONS_BENCHMARK_COUNT / 10;
+        List<Integer> al = new ArrayList<>(COLLECTIONS_BENCHMARK_COUNT + insertions);
+        List<Integer> ll = new LinkedList<>();
+        for (int i = 0; i < COLLECTIONS_BENCHMARK_COUNT; i++) {
+            al.add(i);
+            ll.add(i);
+        }
+
+        long start1 = System.nanoTime();
+        for (int i = 0; i < insertions; i++) {
+            al.add(COLLECTIONS_BENCHMARK_COUNT / 2, -1);
+        }
+        long duration1Ms = (System.nanoTime() - start1) / 1_000_000L;
+
+        long start2 = System.nanoTime();
+        ListIterator<Integer> it = ll.listIterator(COLLECTIONS_BENCHMARK_COUNT / 2);
+        for (int i = 0; i < insertions; i++) {
+            it.add(-1);
+        }
+        long duration2Ms = (System.nanoTime() - start2) / 1_000_000L;
+
+        System.out.printf("ArrayList: %d мс, LinkedList: %d мс%n", duration1Ms, duration2Ms);
     }
 
     private void demoLab8FeaturesUi() {
@@ -264,7 +349,7 @@ public class ConsoleUI {
         System.out.println("\n--- ДЕМОНСТРАЦІЯ ЛЯМБДА-ВИРАЗІВ ТА STREAM API ---");
 
         // Використання власного @FunctionalInterface
-        StudentFilter excellentStudents = student -> student.getAverageGrade() >= 90;
+        StudentFilter excellentStudents = student -> student.getAverageGrade() >= EXCELLENT_GRADE_THRESHOLD;
         long count = universityService.countStudentsByCustomFilter(excellentStudents);
         System.out.println("Кількість відмінників (через власний інтерфейс): " + count);
 
@@ -278,5 +363,33 @@ public class ConsoleUI {
         ConcurrencyDemoService concurrencyService = new ConcurrencyDemoService();
         concurrencyService.demoRaceConditionAndSync();
         concurrencyService.demoProducerConsumer();
+    }
+
+    private String readLine(String prompt) {
+        System.out.print(prompt);
+        return scanner.hasNextLine() ? scanner.nextLine().trim() : "";
+    }
+
+    private Faculty readFaculty() {
+        String choice = readLine("Факультет (1-ФІТІС, 2-ФЕУ, 3-ФГТ): ");
+        return switch (choice) {
+            case "2" -> Faculty.ECONOMICS;
+            case "3" -> Faculty.HUMANITARIAN;
+            default -> Faculty.IT;
+        };
+    }
+
+    private String readPin() {
+        Console console = System.console();
+        if (console != null) {
+            char[] passwordChars = console.readPassword(" PIN (1234): ");
+            if (passwordChars == null) {
+                return "";
+            }
+            String pin = new String(passwordChars).trim();
+            Arrays.fill(passwordChars, '\0');
+            return pin;
+        }
+        return readLine(" PIN (1234): ");
     }
 }
