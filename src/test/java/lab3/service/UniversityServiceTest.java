@@ -9,19 +9,28 @@ import lab3.repository.DataRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.Optional;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertAll;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class UniversityServiceTest {
+
+    @TempDir
+    Path tempDir;
 
     private UniversityService universityService;
 
     @BeforeEach
     void setUp() {
-
-        DataRepository repository = new DataRepository("test_data.dat");
+        Path testFile = tempDir.resolve("test_data.json");
+        DataRepository repository = new DataRepository(testFile.toString());
         universityService = new UniversityService(repository);
     }
 
@@ -45,7 +54,6 @@ class UniversityServiceTest {
     @Test
     @DisplayName("Пошук неіснуючого студента викидає EntityNotFoundException")
     void testFindStudentById_NotFound_ThrowsException() {
-
         String invalidId = "S-99";
 
         EntityNotFoundException exception = assertThrows(
@@ -74,6 +82,27 @@ class UniversityServiceTest {
     }
 
     @Test
+    @DisplayName("Запис на 6-й курс викидає CourseCapacityExceededException")
+    void testEnrollStudent_ExceedsLimit_ThrowsException() throws CourseCapacityExceededException {
+        String studentId = "S-01";
+        universityService.addStudent(studentId, "Іван", Faculty.IT);
+
+        for (int i = 1; i <= 6; i++) {
+            universityService.addCourse("C-0" + i, "Курс " + i, "Викладач", "Кафедра ПЗ", CourseFormat.ONLINE);
+        }
+        for (int i = 1; i <= 5; i++) {
+            universityService.enrollStudent(studentId, "C-0" + i);
+        }
+
+        CourseCapacityExceededException exception = assertThrows(
+                CourseCapacityExceededException.class,
+                () -> universityService.enrollStudent(studentId, "C-06")
+        );
+
+        assertEquals(studentId, exception.getStudentId(), "Виняток має містити ID студента");
+    }
+
+    @Test
     @DisplayName("Пошук найкращого студента факультету повертає правильний Optional")
     void testFindTopStudentByFaculty_ReturnsMaxGrade() throws CourseCapacityExceededException {
         String weakStudentId = "S-01";
@@ -94,5 +123,13 @@ class UniversityServiceTest {
 
         assertTrue(topStudent.isPresent(), "Має бути знайдений хоча б один студент");
         assertEquals("Сильний Студент", topStudent.get().getName(), "Найкращим має бути Сильний Студент");
+    }
+
+    @Test
+    @DisplayName("Пошук найкращого студента на порожньому факультеті повертає порожній Optional")
+    void testFindTopStudentByFaculty_WhenNoStudents_ReturnsEmpty() {
+        Optional<Student> topStudent = universityService.findTopStudentByFaculty(Faculty.ECONOMICS);
+
+        assertTrue(topStudent.isEmpty(), "Для факультету без студентів має повертатися порожній Optional");
     }
 }
