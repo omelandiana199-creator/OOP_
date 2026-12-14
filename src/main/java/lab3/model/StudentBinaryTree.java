@@ -1,11 +1,12 @@
 package lab3.model;
 
+import java.util.Objects;
 import java.util.function.Consumer;
 
 // ЛР 8: Структура бінарного дерева пошуку
 public class StudentBinaryTree {
     private static class Node {
-        Student student;
+        final Student student;
         Node left;
         Node right;
 
@@ -18,6 +19,7 @@ public class StudentBinaryTree {
 
     // Вставка на основі середнього балу
     public void insert(Student student) {
+        Objects.requireNonNull(student, "Студент не може бути null");
         root = insertRecursive(root, student);
     }
 
@@ -26,9 +28,14 @@ public class StudentBinaryTree {
             return new Node(student);
         }
 
-        if (student.getAverageGrade() < current.student.getAverageGrade()) {
+        int gradeComparison = Double.compare(student.getAverageGrade(), current.student.getAverageGrade());
+        if (gradeComparison == 0) {
+            gradeComparison = student.getId().compareTo(current.student.getId());
+        }
+
+        if (gradeComparison < 0) {
             current.left = insertRecursive(current.left, student);
-        } else if (student.getAverageGrade() > current.student.getAverageGrade()) {
+        } else if (gradeComparison > 0) {
             current.right = insertRecursive(current.right, student);
         }
         return current;
@@ -36,6 +43,7 @@ public class StudentBinaryTree {
 
     // Обхід In-Order (від найменшого балу до найбільшого)
     public void inOrderTraversal(Consumer<Student> action) {
+        Objects.requireNonNull(action, "Дія (action) не може бути null");
         inOrderRecursive(root, action);
     }
 
