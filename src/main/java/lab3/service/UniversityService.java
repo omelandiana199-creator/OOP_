@@ -161,6 +161,7 @@ public class UniversityService {
                 .format(format)
                 .build();
         courseRepo.save(course);
+        dataRepository.getData().setCourses(courseRepo.findAll());
         eventPublisher.notifyObservers("INFO", "Створено новий курс: " + title);
     }
 
