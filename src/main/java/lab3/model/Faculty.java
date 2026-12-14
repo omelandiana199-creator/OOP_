@@ -21,8 +21,18 @@ public enum Faculty {
         return maxCapacity;
     }
 
-    // Власний метод для перевірки наявності вільних місць
+    /**
+     * Перевіряє, чи є на факультеті вільні місця.
+     */
     public boolean hasAvailableSpots(int currentStudentCount) {
+        if (currentStudentCount < 0) {
+            throw new IllegalArgumentException("Кількість студентів не може бути від'ємною");
+        }
         return currentStudentCount < maxCapacity;
+    }
+
+    @Override
+    public String toString() {
+        return description;
     }
 }
