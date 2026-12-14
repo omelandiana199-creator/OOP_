@@ -86,6 +86,7 @@ public class UniversityService {
         if (!isRemoved) {
             throw new EntityNotFoundException("Студента для видалення не знайдено", studentId);
         }
+        dataRepository.getData().setStudents(studentRepo.findAll());
         eventPublisher.notifyObservers("INFO", "Видалено студента з ID: " + studentId);
     }
 
@@ -146,12 +147,25 @@ public class UniversityService {
     }
 
     public void addStudent(String id, String name, Faculty faculty) {
+        if (id == null || id.isBlank()) {
+            throw new IllegalArgumentException("ID студента не може бути порожнім!");
+        }
+        if (studentRepo.findById(id).isPresent()) {
+            throw new IllegalArgumentException("Студент з ID '" + id + "' вже існує!");
+        }
         Student student = studentFactory.create(id, name, faculty);
         studentRepo.save(student);
+        dataRepository.getData().setStudents(studentRepo.findAll());
         eventPublisher.notifyObservers("INFO", "Додано нового студента: " + name);
     }
 
     public void addCourse(String courseId, String title, String teacherName, String department, CourseFormat format) {
+        if (courseId == null || courseId.isBlank()) {
+            throw new IllegalArgumentException("ID курсу не може бути порожнім!");
+        }
+        if (courseRepo.findById(courseId).isPresent()) {
+            throw new IllegalArgumentException("Курс з ID '" + courseId + "' вже існує!");
+        }
         Teacher teacher = teacherFactory.create(UUID.randomUUID().toString(), teacherName, department);
         dataRepository.getData().getTeachers().add(teacher);
         Course course = new Course.Builder()
@@ -168,6 +182,9 @@ public class UniversityService {
     public void enrollStudent(String studentId, String courseId) throws CourseCapacityExceededException {
         Student student = findStudentById(studentId);
         findCourseById(courseId);
+        if (student.getGrades().containsKey(courseId)) {
+            throw new IllegalArgumentException("Студент вже записаний на цей курс!");
+        }
         if (student.getGrades().size() >= MAX_COURSES_PER_STUDENT) {
             eventPublisher.notifyObservers("URGENT", "Перевищення ліміту курсів: " + student.getName());
             throw new CourseCapacityExceededException("Ліміт курсів перевищено!", studentId);
