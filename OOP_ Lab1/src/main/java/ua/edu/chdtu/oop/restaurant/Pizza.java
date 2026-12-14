@@ -7,7 +7,7 @@ public class Pizza extends FoodItem {
     public Pizza(String title, double basePrice, boolean isVegetarian, int sizeCm) {
         super(title, basePrice, isVegetarian);
 
-        // 2. Додаємо базову валідацію розміру
+        // Додаємо базову валідацію розміру
         if (sizeCm <= 0) {
             throw new IllegalArgumentException("Розмір піци має бути більшим за нуль");
         }
