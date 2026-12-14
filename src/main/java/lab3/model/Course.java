@@ -10,8 +10,8 @@ public class Course implements Identifiable<String> {
     private final Teacher teacher;
     private final CourseFormat format;
 
-    // Обгрунтування (ЛР 8): Використовуємо Queue (LinkedList), оскільки список очікування
-    // працює за принципом FIFO (First In, First Out) - хто перший став у чергу, той перший отримає місце.
+    // Обґрунтування (ЛР 8): Використовуємо Queue (LinkedList), оскільки список очікування
+    // працює за принципом FIFO (First In, First Out) — хто перший став у чергу, той перший отримає місце.
     private final Queue<String> waitingList;
 
     private Course(Builder builder) {
@@ -19,7 +19,7 @@ public class Course implements Identifiable<String> {
         this.title = builder.title;
         this.teacher = builder.teacher;
         this.format = builder.format;
-        this.waitingList = new LinkedList<>(); // Queue
+        this.waitingList = new LinkedList<>();
     }
 
     @Override
@@ -40,11 +40,16 @@ public class Course implements Identifiable<String> {
     }
 
     public Queue<String> getWaitingList() {
-        return waitingList;
+        return new LinkedList<>(waitingList);
     }
 
     public void addToWaitlist(String studentId) {
-        waitingList.offer(studentId); // Додавання в кінець черги
+        if (studentId == null || studentId.isBlank()) {
+            throw new IllegalArgumentException("ID студента не може бути порожнім");
+        }
+        if (!waitingList.contains(studentId)) {
+            waitingList.offer(studentId); // Додавання в кінець черги без дублікатів
+        }
     }
 
     // ЛР 4: equals, hashCode, toString
@@ -95,6 +100,12 @@ public class Course implements Identifiable<String> {
         }
 
         public Course build() {
+            if (courseId == null || courseId.isBlank()) {
+                throw new IllegalStateException("ID курсу (courseId) не може бути порожнім");
+            }
+            if (title == null || title.isBlank()) {
+                throw new IllegalStateException("Назва курсу (title) не може бути порожньою");
+            }
             return new Course(this);
         }
     }
