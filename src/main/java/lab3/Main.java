@@ -27,7 +27,7 @@ public class Main {
             ConsoleUI ui = new ConsoleUI(coreService, fileService, reportService);
             ui.start();
         } catch (Exception e) {
-            System.err.println(" Критичний збій при запуску системи. Деталі в логах.");
+            System.err.println("Критичний збій при запуску системи. Деталі в логах.");
             LoggerService.getInstance().error("Критичний збій при запуску", e);
             System.exit(1);
         }
