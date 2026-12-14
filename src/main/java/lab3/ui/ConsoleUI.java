@@ -295,10 +295,18 @@ public class ConsoleUI {
     private void findTopStudentUi() {
         Faculty faculty = readFaculty();
         universityService.findTopStudentByFaculty(faculty).ifPresentOrElse(
-                student -> System.out.println("Найкращий: " + student.getName()),
+                topStudent -> {
+                    double maxGrade = topStudent.getAverageGrade();
+                    List<String> topNames = universityService.getStudentRepo().findAll().stream()
+                            .filter(s -> s.getFaculty() == faculty && Double.compare(s.getAverageGrade(), maxGrade) == 0)
+                            .map(Student::getName)
+                            .toList();
+                    System.out.printf("Найкращий (%.2f): %s%n", maxGrade, String.join(", ", topNames));
+                },
                 () -> System.out.println("Немає студентів.")
         );
     }
+
 
     private void printWildcardSummaryUi() {
         reportService.printPersonsSummary(universityService.getStudentRepo().findAll());
