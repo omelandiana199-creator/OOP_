@@ -1,5 +1,6 @@
 package lab3.model;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -10,27 +11,47 @@ public class Student extends Person implements Comparable<Student>, Cloneable {
 
     public Student(String id, String name, Faculty faculty) {
         super(id, name);
-        this.faculty = faculty;
+        this.faculty = Objects.requireNonNull(faculty, "Факультет не може бути null");
         this.grades = new HashMap<>();
     }
 
-    public Faculty getFaculty() { return faculty; }
-    public void setFaculty(Faculty faculty) { this.faculty = faculty; }
-    public Map<String, Integer> getGrades() { return grades; }
+    public Faculty getFaculty() {
+        return faculty;
+    }
+
+    public void setFaculty(Faculty faculty) {
+        this.faculty = Objects.requireNonNull(faculty, "Факультет не може бути null");
+    }
+
+    public Map<String, Integer> getGrades() {
+        return Collections.unmodifiableMap(grades);
+    }
 
     public void enrollCourse(String courseId) {
+        if (courseId == null || courseId.isBlank()) {
+            throw new IllegalArgumentException("ID курсу не може бути порожнім");
+        }
         grades.putIfAbsent(courseId, 0);
     }
 
     public void setGrade(String courseId, int grade) {
+        if (courseId == null || courseId.isBlank()) {
+            throw new IllegalArgumentException("ID курсу не може бути порожнім");
+        }
+        if (grade < 0 || grade > 100) {
+            throw new IllegalArgumentException("Оцінка має бути в межах від 0 до 100");
+        }
         if (grades.containsKey(courseId)) {
             grades.put(courseId, grade);
         }
     }
 
     public double getAverageGrade() {
-        if (grades.isEmpty()) return 0.0;
-        return grades.values().stream().mapToInt(Integer::intValue).average().orElse(0.0);
+        return grades.values()
+                .stream()
+                .mapToInt(Integer::intValue)
+                .average()
+                .orElse(0.0);
     }
 
     // Реалізація абстрактних методів
@@ -46,7 +67,12 @@ public class Student extends Person implements Comparable<Student>, Cloneable {
 
     @Override
     public int compareTo(Student o) {
-        return this.getName().compareToIgnoreCase(o.getName());
+        Objects.requireNonNull(o, "Об'єкт для порівняння не може бути null");
+        int nameCompare = this.getName().compareToIgnoreCase(o.getName());
+        if (nameCompare != 0) {
+            return nameCompare;
+        }
+        return this.getId().compareTo(o.getId());
     }
 
     // ЛР 4: equals, hashCode, toString
